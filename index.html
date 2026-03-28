@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 인바디 식단 매니저 Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@400;700;900&display=swap');
+        body { font-family: 'Pretendard', sans-serif; letter-spacing: -0.02em; }
+        .tab-active { background-color: white; color: #2563eb; font-weight: 800; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); }
+        .loading-dots:after { content: ' .'; animation: dots 1s steps(5, end) infinite; }
+        @keyframes dots { 0%, 20% { content: ' .'; } 40% { content: ' ..'; } 60% { content: ' ...'; } 80%, 100% { content: ''; } }
+        input[type="number"]::-webkit-inner-spin-button { display: none; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen pb-10">
+
+    <div class="container mx-auto px-4 py-8 max-w-2xl">
+        <section class="bg-white p-6 rounded-[2.5rem] shadow-sm border border-slate-100 mb-6">
+            <h2 class="text-lg font-black mb-4 flex items-center gap-2 text-blue-600">👤 신체 정보 및 목표 설정</h2>
+            
+            <div class="grid grid-cols-3 gap-3 mb-4">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase text-center">Height (cm)</label>
+                    <input type="number" id="userHeight" value="175" class="w-full bg-slate-50 border-none rounded-2xl p-3 text-sm font-bold text-center focus:ring-2 focus:ring-blue-500" onchange="calculateBodyStatus()">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase text-center">Weight (kg)</label>
+                    <input type="number" id="userWeight" value="68" class="w-full bg-slate-50 border-none rounded-2xl p-3 text-sm font-bold text-center focus:ring-2 focus:ring-blue-500" onchange="calculateBodyStatus()">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 mb-1 uppercase text-center">SMM (kg)</label>
+                    <input type="number" id="userSMM" value="35" class="w-full bg-slate-50 border-none rounded-2xl p-3 text-sm font-bold text-center focus:ring-2 focus:ring-blue-500" onchange="calculateBodyStatus()">
+                </div>
+            </div>
+
+            <div class="bg-blue-50/50 p-4 rounded-[2rem] grid grid-cols-2 gap-4 mb-4 border border-blue-100/50">
+                <div>
+                    <label class="block text-[10px] font-black text-blue-400 mb-1 uppercase">🎯 목표 칼로리 (kcal)</label>
+                    <input type="number" id="goalKcal" class="w-full bg-white border-none rounded-xl p-2 text-base font-black text-blue-600 focus:ring-2 focus:ring-blue-500" onchange="saveAndRender()">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black text-blue-400 mb-1 uppercase">🎯 목표 단백질 (g)</label>
+                    <input type="number" id="goalProtein" class="w-full bg-white border-none rounded-xl p-2 text-base font-black text-blue-600 focus:ring-2 focus:ring-blue-500" onchange="saveAndRender()">
+                </div>
+                <p class="col-span-2 text-[10px] text-slate-400 font-medium px-1">* 신체 정보 변경 시 AI 권장 수치로 자동 리셋됩니다.</p>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 border-t border-slate-50 pt-4">
+                <div class="text-center">
+                    <p class="text-[9px] font-bold text-slate-400 mb-1 uppercase">BMI</p>
+                    <p id="bmiLabel" class="text-sm font-black text-slate-700">-</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-[9px] font-bold text-slate-400 mb-1 uppercase">BMR (기초)</p>
+                    <p id="bmrLabel" class="text-sm font-black text-slate-700">-</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-[9px] font-bold text-slate-400 mb-1 uppercase">SMM 수준</p>
+                    <p id="smmLabel" class="text-sm font-black text-slate-700">-</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="bg-white p-8 rounded-[2.5rem] shadow-xl shadow-slate-200/50 mb-8 border border-white">
+            <div class="flex justify-between items-end mb-6">
+                <div>
+                    <p class="text-[10px] font-black text-blue-500 tracking-widest mb-1 uppercase">Today's Total</p>
+                    <div class="flex items-baseline gap-1">
+                        <span id="totalKcal" class="text-5xl font-black text-slate-800">0</span>
+                        <span class="text-slate-300 font-bold text-xl uppercase">/ <span id="displayGoalKcal">0</span></span>
+                    </div>
+                </div>
+                <div id="proteinPercent" class="text-2xl font-black text-blue-500 italic text-right">0%<br><span class="text-[10px] font-bold text-slate-300 not-italic uppercase">Protein Goal</span></div>
+            </div>
+
+            <div class="space-y-5">
+                <div>
+                    <div class="flex justify-between text-[11px] font-bold mb-2">
+                        <span class="text-slate-500 uppercase">Protein Status</span>
+                        <span id="pText" class="text-blue-600 font-black">0g / 0g</span>
+                    </div>
+                    <div class="w-full bg-slate-100 h-3 rounded-full overflow-hidden">
+                        <div id="pBar" class="bg-blue-500 h-full transition-all duration-1000 ease-out" style="width: 0%"></div>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-4 pt-2">
+                    <div class="bg-slate-50 p-4 rounded-3xl text-center">
+                        <p class="text-[10px] text-slate-400 font-bold mb-1 uppercase">Carbs (탄수화물)</p>
+                        <p id="cText" class="text-xl font-black text-slate-700">0<small class="text-xs font-bold text-slate-300 ml-0.5">g</small></p>
+                    </div>
+                    <div class="bg-slate-50 p-4 rounded-3xl text-center">
+                        <p class="text-[10px] text-slate-400 font-bold mb-1 uppercase">Fat (지방)</p>
+                        <p id="fText" class="text-xl font-black text-slate-700">0<small class="text-xs font-bold text-slate-300 ml-0.5">g</small></p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="sticky top-4 z-40 bg-white/90 backdrop-blur-md p-2 rounded-[2rem] shadow-lg border border-white mb-10">
+            <div class="flex flex-col gap-2">
+                <div class="flex justify-between bg-slate-100/50 p-1 rounded-2xl">
+                    <button onclick="setMealTime('아침')" class="time-btn flex-1 py-2 rounded-xl text-xs font-bold transition-all tab-active text-blue-600" data-time="아침">아침</button>
+                    <button onclick="setMealTime('점심')" class="time-btn flex-1 py-2 rounded-xl text-xs font-medium text-slate-400" data-time="점심">점심</button>
+                    <button onclick="setMealTime('저녁')" class="time-btn flex-1 py-2 rounded-xl text-xs font-medium text-slate-400" data-time="저녁">저녁</button>
+                    <button onclick="setMealTime('간식')" class="time-btn flex-1 py-2 rounded-xl text-xs font-medium text-slate-400" data-time="간식">간식</button>
+                </div>
+                <div class="flex p-1 gap-2">
+                    <input type="text" id="foodInput" placeholder="오늘 무엇을 드셨나요?" class="flex-1 bg-transparent px-4 py-2 focus:outline-none font-bold text-slate-700" onkeypress="if(event.keyCode==13) registerFood()">
+                    <button onclick="registerFood()" class="bg-blue-600 text-white px-8 py-2 rounded-2xl font-black shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all">분석</button>
+                </div>
+            </div>
+        </section>
+
+        <div id="timeline" class="space-y-6"></div>
+    </div>
+
+    <div id="loadingModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm hidden flex items-center justify-center z-50">
+        <div class="bg-white px-10 py-8 rounded-[2.5rem] shadow-2xl text-center">
+            <div class="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+            <p class="font-black text-slate-700 loading-dots">AI 상세 영양 분석 중</p>
+        </div>
+    </div>
+
+    <script>
+        const GAS_URL = "https://script.google.com/macros/s/AKfycbzz1oE7WF2cMU92IYqj6-jHL2cr9jtFnEy8s8G8tK5H88fOIkGcWiqgaeZ8MiQ0PkuR/exec";
+        let currentMealTime = '아침';
+        let dailyLogs = JSON.parse(localStorage.getItem('diet_pro_logs_v2')) || [];
+
+        // 1. 신체 정보를 바탕으로 권장 수치 계산 (목표 초기값 설정)
+        function calculateBodyStatus() {
+            const h = parseFloat(document.getElementById('userHeight').value) / 100;
+            const w = parseFloat(document.getElementById('userWeight').value);
+            const smm = parseFloat(document.getElementById('userSMM').value);
+            
+            // BMI 및 기초대사량 계산
+            const bmi = w / (h * h);
+            let bStatus = "정상";
+            if(bmi < 18.5) bStatus = "저체중"; else if(bmi >= 25) bStatus = "비만";
+            document.getElementById('bmiLabel').textContent = `${bStatus} (${bmi.toFixed(1)})`;
+            
+            const bmr = (10 * w) + (6.25 * h * 100) - (5 * 20) + 5;
+            document.getElementById('bmrLabel').textContent = `${Math.round(bmr)} kcal`;
+            
+            const smmRatio = (smm / w) * 100;
+            document.getElementById('smmLabel').textContent = smmRatio > 48 ? "우수" : "표준";
+
+            // AI 권장 목표값 제안 (활동계수 1.5 기준)
+            const recommendedKcal = Math.round(bmr * 1.5);
+            const recommendedProtein = Math.round(w * 1.8); // 근성장 기준 체중 당 1.8g
+
+            // 입력 필드에 권장값 자동 기입
+            document.getElementById('goalKcal').value = recommendedKcal;
+            document.getElementById('goalProtein').value = recommendedProtein;
+
+            saveAndRender();
+        }
+
+        function setMealTime(t) {
+            currentMealTime = t;
+            document.querySelectorAll('.time-btn').forEach(b => {
+                b.className = b.dataset.time === t ? "time-btn flex-1 py-2 rounded-xl text-xs font-bold transition-all tab-active text-blue-600" : "time-btn flex-1 py-2 rounded-xl text-xs font-medium text-slate-400";
+            });
+        }
+
+        async function registerFood() {
+            const input = document.getElementById('foodInput');
+            if(!input.value.trim()) return;
+            document.getElementById('loadingModal').classList.remove('hidden');
+
+            try {
+                const response = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ query: input.value }) });
+                const rawData = await response.json();
+                
+                let data = rawData;
+                if(rawData.candidates) {
+                    const text = rawData.candidates[0].content.parts[0].text;
+                    data = JSON.parse(text.replace(/```json|```/g, ''));
+                }
+
+                const entry = {
+                    id: Date.now(),
+                    time: currentMealTime,
+                    name: input.value,
+                    kcal: Number(data.kcal) || 0,
+                    protein: Number(data.protein) || 0,
+                    carbs: Number(data.carbs) || 0,
+                    fat: Number(data.fat) || 0,
+                    comment: data.comment || "기록 완료",
+                    timestamp: new Date().toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})
+                };
+
+                dailyLogs.unshift(entry);
+                saveAndRender();
+            } catch (e) {
+                alert("분석 실패. GAS 배포 설정을 확인하세요.");
+            } finally {
+                document.getElementById('loadingModal').classList.add('hidden');
+                input.value = '';
+            }
+        }
+
+        function deleteEntry(id) { if(confirm('기록을 삭제하시겠습니까?')) { dailyLogs = dailyLogs.filter(e => e.id !== id); saveAndRender(); } }
+        
+        function saveAndRender() { 
+            localStorage.setItem('diet_pro_logs_v2', JSON.stringify(dailyLogs)); 
+            renderTimeline(); 
+            updateDashboard(); 
+        }
+        
+        function updateDashboard() {
+            const totals = dailyLogs.reduce((a, c) => { a.k += c.kcal; a.p += c.protein; a.c += c.carbs; a.f += c.fat; return a; }, {k:0, p:0, c:0, f:0});
+            
+            // 사용자가 설정한 목표값 가져오기
+            const gKcal = parseInt(document.getElementById('goalKcal').value) || 2000;
+            const gProtein = parseInt(document.getElementById('goalProtein').value) || 120;
+
+            document.getElementById('totalKcal').textContent = Math.round(totals.k).toLocaleString();
+            document.getElementById('displayGoalKcal').textContent = gKcal.toLocaleString();
+            
+            document.getElementById('pText').textContent = `${totals.p.toFixed(1)}g / ${gProtein}g`;
+            document.getElementById('cText').innerHTML = totals.c.toFixed(1) + '<small class="text-xs font-bold text-slate-300 ml-0.5">g</small>';
+            document.getElementById('fText').innerHTML = totals.f.toFixed(1) + '<small class="text-xs font-bold text-slate-300 ml-0.5">g</small>';
+            
+            // 단백질 목표 대비 퍼센트 계산
+            const pRate = Math.min((totals.p / gProtein) * 100, 100);
+            document.getElementById('pBar').style.width = pRate + '%';
+            document.getElementById('proteinPercent').innerHTML = Math.round(pRate) + '%<br><span class="text-[10px] font-bold text-slate-300 not-italic uppercase">Protein Goal</span>';
+
+            // 칼로리 초과 시 색상 변경 피드백
+            if (totals.k > gKcal) {
+                document.getElementById('totalKcal').classList.add('text-red-500');
+            } else {
+                document.getElementById('totalKcal').classList.remove('text-red-500');
+            }
+        }
+
+        function renderTimeline() {
+            const timeline = document.getElementById('timeline');
+            timeline.innerHTML = '';
+            ['아침','점심','저녁','간식'].forEach(m => {
+                const items = dailyLogs.filter(l => l.time === m);
+                if(items.length === 0) return;
+                let html = `<div class="mb-4"><span class="text-[10px] font-black text-slate-300 uppercase tracking-widest px-2">${m}</span><div class="space-y-3 mt-2">`;
+                items.forEach(i => {
+                    html += `
+                        <div class="bg-white p-5 rounded-[2rem] flex justify-between items-center shadow-sm border border-slate-50 transition-all hover:shadow-md">
+                            <div class="flex-1">
+                                <h3 class="font-black text-slate-800 text-sm">${i.name}</h3>
+                                <p class="text-[10px] text-slate-400 font-bold mt-0.5">${i.timestamp} • ${i.kcal} kcal</p>
+                                <p class="text-[10px] text-blue-500 font-black italic mt-1.5 opacity-80">“${i.comment}”</p>
+                            </div>
+                            <div class="flex items-center gap-4">
+                                <div class="text-right">
+                                    <p class="text-xl font-black text-blue-600">+${i.protein}<small class="text-[10px] ml-0.5">g</small></p>
+                                    <p class="text-[9px] text-slate-300 font-bold mt-0.5">탄 ${i.carbs} | 지 ${i.fat}</p>
+                                </div>
+                                <button onclick="deleteEntry(${i.id})" class="text-slate-200 hover:text-red-400 p-2 text-xl">✕</button>
+                            </div>
+                        </div>`;
+                });
+                timeline.innerHTML += html + `</div></div>`;
+            });
+        }
+
+        // 초기 실행
+        window.onload = () => {
+            calculateBodyStatus();
+            updateDashboard();
+        };
+    </script>
+</body>
+</html>
